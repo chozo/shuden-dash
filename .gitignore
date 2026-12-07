@@ -1,0 +1,10 @@
+node_modules/
+dist/
+shots/
+index_v*_backup.html
+claude-run-*.log
+tests/.*.log
+.DS_Store
+.env
+.env.*
+.wrangler/

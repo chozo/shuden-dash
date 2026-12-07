@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>終電ダッシュ、滑り込め</title>
+<style>
+  :root { --font: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #05060d; overflow: hidden; font-family: var(--font); color: #fff;
+    user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { display: flex; align-items: center; justify-content: center; height: 100dvh; }
+  #stage { position: relative; aspect-ratio: 9 / 16; height: min(100dvh, calc(100vw * 16 / 9)); width: auto; max-width: 100vw;
+    overflow: hidden; background: #0b1030; container-type: size; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  /* ---- HUD ---- */
+  #hud { display: none; }
+  #hud.on { display: block; }
+  #timeBox { position: absolute; top: 2.2cqh; left: 0; right: 0; text-align: center; text-shadow: 0 0.3cqh 1cqh #000a; }
+  #timeBox .lbl { font-size: 3.6cqw; font-weight: 700; letter-spacing: 0.3em; opacity: 0.9; }
+  #time { font-size: 17cqw; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  #time small { font-size: 6cqw; margin-left: 0.4cqw; }
+  #timeBox.warn #time { color: #ffb02e; }
+  #timeBox.hurry #time { color: #ff3b3b; }
+  #timeBox.blinkOff #time { opacity: 0.35; }
+  #hudRow { position: absolute; top: 17cqh; left: 4cqw; right: 4cqw; display: flex; justify-content: space-between; align-items: center; }
+  #area { font-size: 4.2cqw; font-weight: 800; background: #ffd23f; color: #1a1300; padding: 0.6cqh 3cqw; border-radius: 99px; box-shadow: 0 0.3cqh 0 #a07a00; }
+  #dist { font-size: 5.4cqw; font-weight: 900; text-shadow: 0 0.3cqh 1cqh #000; font-variant-numeric: tabular-nums; }
+  #dist small { font-size: 3.4cqw; font-weight: 700; opacity: 0.85; margin-right: 1cqw; }
+  #prog { position: absolute; top: 22.2cqh; left: 4cqw; right: 4cqw; height: 1.1cqh; background: #ffffff2a; border-radius: 99px; }
+  #progFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #ffd23f, #ff7a2e); border-radius: 99px; }
+  #progRunner { position: absolute; top: 50%; width: 2.6cqh; height: 2.6cqh; margin: -1.3cqh 0 0 -1.3cqh; border-radius: 50%; background: #fff; border: 0.5cqh solid #ff7a2e; }
+  .pm { position: absolute; top: 1.6cqh; font-size: 2.6cqw; opacity: 0.85; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 0 0.6cqh #000; }
+  .pm::before { content: ""; position: absolute; left: 50%; top: -1.9cqh; width: 0.3cqw; height: 1.4cqh; background: #fff8; }
+  #redEdge { position: absolute; inset: 0; box-shadow: inset 0 0 8cqw 2cqw #ff000088; opacity: 0; }
+  /* ---- ポップアップ ---- */
+  #popup { position: absolute; left: 0; right: 0; top: 33cqh; text-align: center; font-size: 8.5cqw; font-weight: 900;
+    text-shadow: 0 0.4cqh 0 #000, 0 0 2cqh #000; opacity: 0; white-space: pre-line; line-height: 1.15; }
+  #popup.bad { color: #ff5a4a; }
+  #popup.good { color: #7dff9a; }
+  #popup.info { color: #ffe36a; }
+  #popup.squeeze { color: #bfe0ff; font-size: 6.5cqw; top: 50cqh; }   /* v2.3：すり抜け中（小さめ・床の上） */
+  #popup.sad { color: #ff9ccc; font-size: 8cqw; top: 52cqh; }   /* v2.2：奥の「女性専用車両」の表示を隠さないよう、床の上に出す */
+  /* ---- 改札 ---- */
+  #gateUI { position: absolute; left: 8cqw; right: 8cqw; bottom: 18cqh; display: none; text-align: center; }
+  #gateUI.on { display: block; }
+  #gateMsg { font-size: 6cqw; font-weight: 900; margin-bottom: 1.6cqh; text-shadow: 0 0.3cqh 0 #000, 0 0 1.5cqh #000; }
+  #gateBar { position: relative; height: 6cqh; border-radius: 1.5cqh; background: #111a; border: 0.5cqh solid #fff; overflow: hidden; }
+  #gateZone { position: absolute; top: 0; bottom: 0; background: #34d36a; box-shadow: 0 0 2cqh #34d36a; }
+  #gateMarker { position: absolute; top: -0.5cqh; bottom: -0.5cqh; width: 2.4cqw; margin-left: -1.2cqw; background: #fff; box-shadow: 0 0 1.5cqh #fff; border-radius: 1cqw; }
+  #gateUI.arming #gateBar { opacity: 0.45; }
+  #gateUI.error #gateBar { border-color: #ff3b3b; background: #500a; }
+  #gateUI.error #gateMarker { background: #ff3b3b; }
+  #gateUI.error #gateMsg { color: #ff5a4a; }
+  #gateUI.open #gateMsg { color: #7dff9a; }
+  /* ---- 分岐・階段 ---- */
+  #forkUI { position: absolute; left: 3cqw; right: 3cqw; bottom: 9cqh; display: none; justify-content: space-between; gap: 3cqw; }
+  #forkUI.on { display: flex; }
+  #forkUI div { flex: 1; text-align: center; padding: 1.4cqh 1cqw; border-radius: 2cqw; background: #000a; border: 0.5cqw solid #fff5; font-size: 5cqw; font-weight: 900; }
+  #forkUI small { display: block; font-size: 3.2cqw; font-weight: 700; opacity: 0.9; }
+  #forkUI div.sel { background: #ffd23f; color: #1a1300; border-color: #fff; transform: scale(1.06); }
+  #stairUI { position: absolute; left: 0; right: 0; bottom: 14cqh; text-align: center; display: none; }
+  #stairUI.on { display: block; }
+  #stairMsg { font-size: 7.5cqw; font-weight: 900; text-shadow: 0 0.4cqh 0 #000, 0 0 2cqh #000; color: #ffe36a; }
+  #stairMeter { margin: 1.4cqh auto 0; width: 60cqw; height: 2.2cqh; background: #0008; border: 0.4cqh solid #fff; border-radius: 99px; overflow: hidden; }
+  #stairFill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd23f, #ff3b3b); }
+  #stairSub { font-size: 3.6cqw; margin-top: 1cqh; text-shadow: 0 0 1cqh #000; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 7cqh; text-align: center; font-size: 4.4cqw; font-weight: 800; text-shadow: 0 0.3cqh 0 #000, 0 0 1.4cqh #000; opacity: 0; }
+  #departMsg { position: absolute; left: 0; right: 0; top: 38cqh; text-align: center; opacity: 0; }
+  #departMsg b { display: inline-block; font-size: 9cqw; font-weight: 900; color: #fff; background: #c4161c; padding: 1.2cqh 5cqw; border-radius: 1cqw; box-shadow: 0 0.6cqh 0 #6d0b0f; }
+  #departMsg div { margin-top: 1.6cqh; font-size: 4.6cqw; font-weight: 700; text-shadow: 0 0 1cqh #000; }
+  /* ---- タイトル・結果 ---- */
+  .panel { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    pointer-events: auto; padding: 6cqw; }
+  .panel.on { display: flex; }
+  #title { background: linear-gradient(180deg, #05081ccc 0%, #05081c55 45%, #05081cdd 100%); }
+  #title .sub { font-size: 4cqw; font-weight: 700; letter-spacing: 0.2em; color: #ffd23f; }
+  #title h1 { margin: 1.5cqh 0 1cqh; font-size: 13cqw; line-height: 1.05; font-weight: 900; text-shadow: 0 0.6cqh 0 #c4161c, 0 0 3cqh #000; }
+  #title h1 span { display: block; font-size: 9cqw; color: #ffd23f; }
+  #title .one { font-size: 3.8cqw; line-height: 1.6; margin: 1cqh 0 2.5cqh; text-shadow: 0 0 1cqh #000; }
+  .how { background: #000a; border-radius: 3cqw; padding: 2cqh 4cqw; font-size: 3.5cqw; line-height: 1.75; text-align: left; border: 0.4cqw solid #fff3; }
+  .how b { color: #ffd23f; }
+  .btn { margin-top: 2.6cqh; font-family: var(--font); font-size: 6.4cqw; font-weight: 900; color: #1a1300; background: #ffd23f; border: none;
+    border-radius: 99px; padding: 1.8cqh 10cqw; box-shadow: 0 0.8cqh 0 #a07a00; cursor: pointer; }
+  .btn.sec { font-size: 4.4cqw; background: #fff; box-shadow: 0 0.6cqh 0 #888; padding: 1.2cqh 7cqw; margin-top: 1.8cqh; }
+  .best { margin-top: 2cqh; font-size: 3.6cqw; opacity: 0.9; }
+  #result { background: #04061acc; }
+  #resLadies { margin: 0.6cqh 4cqw 1.2cqh; padding: 1cqh 3cqw; border-radius: 1.5cqw; background: #ff4f9a26; border: 0.4cqw solid #ff4f9a;
+    color: #ffc2de; font-size: 4.6cqw; font-weight: 900; line-height: 1.3; white-space: pre-line; }
+  #result h2 { margin: 0 0 1cqh; font-size: 10cqw; font-weight: 900; }
+  #result.win h2 { color: #7dff9a; text-shadow: 0 0.5cqh 0 #0a5a22; }
+  #result.lose h2 { color: #ff6a5a; text-shadow: 0 0.5cqh 0 #5a0a0a; font-size: 8.4cqw; }
+  .fareBox { margin: 2cqh 0 1cqh; padding: 2cqh 6cqw; background: #fff; color: #111; border-radius: 3cqw; box-shadow: 0 0.8cqh 0 #0006; min-width: 70cqw; }
+  .fareBox .lbl { font-size: 3.8cqw; font-weight: 800; color: #555; }
+  .fareBox .yen { font-size: 13cqw; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #result.lose .yen { color: #c4161c; }
+  #result.win .yen { color: #0a7a32; }
+  .fareBox .calc { font-size: 3cqw; color: #555; margin-top: 0.6cqh; }
+  .bigline { font-size: 6cqw; font-weight: 900; margin-top: 1cqh; }
+  .stats { margin-top: 1.6cqh; font-size: 3.6cqw; line-height: 1.7; opacity: 0.92; }
+  .newbest { color: #ffd23f; font-weight: 900; font-size: 4.4cqw; margin-top: 0.6cqh; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud" class="layer">
+    <div id="redEdge"></div>
+    <div id="timeBox"><div class="lbl">終電 発車まで</div><div id="time">97.0<small>秒</small></div></div>
+    <div id="hudRow"><span id="area">街</span><span id="dist"><small>電車まで</small>1000m</span></div>
+    <div id="prog"><div id="progFill"></div><div id="progMarks"></div><div id="progRunner"></div></div>
+    <div id="popup"></div>
+    <div id="hint">ドラッグ（←→キー）で左右によけろ！</div>
+    <div id="forkUI"><div id="forkL">← 階段<small>速い・タップ連打</small></div><div id="forkR">エスカレーター →<small>自動・遅い・詰まるかも</small></div></div>
+    <div id="gateUI"><div id="gateMsg">タップでICタッチ！</div><div id="gateBar"><div id="gateZone"></div><div id="gateMarker"></div></div></div>
+    <div id="stairUI"><div id="stairMsg">タップ連打で駆け上がれ！</div><div id="stairMeter"><div id="stairFill"></div></div><div id="stairSub"></div></div>
+    <div id="departMsg"><b>終電 発車しました</b><div>…ドアが閉まる音が聞こえた</div></div>
+  </div>
+  <div id="title" class="panel on">
+    <div class="sub">忘年会、解散！</div>
+    <h1>終電ダッシュ<span>滑り込め</span></h1>
+    <div class="one">発車まで97秒。電車まで1000m。<br>寝転ぶ酔っ払い・キャッチ・人混みをかわし、<br>改札を抜け、ホームの奥の電車に滑り込め！</div>
+    <div class="how">
+      <b>左右ドラッグ</b>（←→キー）：よける・道を選ぶ<br>
+      <b>改札</b>：緑のゾーンでタップ（ICタッチ）<br>
+      <b>階段</b>：タップ連打。降りてくる人は<b>よけたい側をタップ</b><br>
+      <b>エスカレーター</b>：自動（でも詰まる）<br>
+      ぶつかると転んで<b>約3秒ロス</b><br>時間そのものがライフ！
+    </div>
+    <button class="btn" id="startBtn">走る！</button>
+    <div class="best" id="bestTitle"></div>
+  </div>
+  <div id="result" class="panel">
+    <h2 id="resTitle"></h2>
+    <div id="resLine" class="bigline"></div>
+    <div id="resLadies"></div>
+    <div class="fareBox"><div class="lbl">今夜の帰宅費用（タクシー代）</div><div class="yen" id="resFare"></div><div class="calc" id="resCalc"></div></div>
+    <div id="resBest" class="newbest"></div>
+    <div class="stats" id="resStats"></div>
+    <button class="btn" id="retryBtn">もう一回走る</button>
+    <button class="btn sec" id="titleBtn">タイトルへ</button>
+  </div>
+</div>
+<script>/*__THREE__*/</script>
+<script>/*__LOGIC__*/</script>
+<script>/*__MAIN__*/</script>
+</body>
+</html>
