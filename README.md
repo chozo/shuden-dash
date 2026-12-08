@@ -38,6 +38,7 @@ npm test             # 純ロジックのテスト（node tests/logic.test.js、
 npm run test:screen  # Playwright 画面テスト（shots/ に撮影、約7分）。PW_CHROME_PATH があればそのブラウザを使う
 node tests/measure_crowd.js  # v2.3 混雑モードの調整用の計測（v2.2 との比較・人どうしの重なり。npm test には含めない）
 npm run ogp          # OGP 画像 public/ogp.png を作り直す（先に npm run build。実際のゲーム画面を撮って合成）
+npm run promo        # 告知動画（縦型 1080×1920・約28秒）を ../video/ に書き出す（下の「告知動画」）
 npm run deploy       # ビルドして Cloudflare に公開（https://game.chozo.net/shuden-dash/）
 npm run serve        # dist/ を配信 → http://localhost:8081/shuden-dash/（8080 は同じ Mac の別ゲームが使うため 8081）
 ```
@@ -72,6 +73,14 @@ npm run serve        # dist/ を配信 → http://localhost:8081/shuden-dash/（
 - `index.html` の head に `<link rel="icon" href="./favicon.svg">`・`description`・OGP（`og:*`、画像とページは絶対 URL）・`twitter:card=summary_large_image` を入れた
 - 画面テスト（`npm run test:screen`）は公開用と同じ `dist/shuden-dash/index.html` を開く（favicon の読み込みもエラー検査の対象。`dist` が古いと止まるので先に `npm run build`）
 - ルートの `index.html` を `file://` で開いたときは隣に favicon が無いのでアイコンは出ない（ゲームは動く）。ファビコンと OGP 込みで確かめるときは `npm run serve`
+
+## 告知動画（2026-12-08）
+- `npm run promo` で `../video/shuden-dash-promo.mp4`（1080×1920・30fps・28.5秒・-14 LUFS）、表紙 `shuden-dash-promo-cover.jpg`、2秒おきの一覧 `shuden-dash-promo-sheet.jpg` を作る（動画はリポジトリに含めない。途中ファイルは `../video/work/`）
+- `PROMO_EVERY=15 npm run promo`：15コマおきの静止画だけ撮って構成を確認（`../video/shuden-dash-promo-preview.jpg`、赤い領域はショート動画アプリの UI が重なる場所）。`PROMO_ENCODE_ONLY=1 PROMO_SCENARIO=scenario.mjs node tools/promo/record.mjs`：撮り直さずに音だけ書き出し直す
+- 構成：つかみ（目の前で終電の扉が閉まる「プシューッ！」「終電 行っちゃった!?」）→ タイトル → 街（ドラッグでよける・キャッチに捕まる）→ 改札の IC タッチ → 階段の連打 → 混雑したホームのすり抜け → 女性専用車両「乗れない！」→ スローで滑り込み「セーフ！！」→ 結果（タクシー代0円・「終電で帰れる〜！」）→ エンドカード（URL）
+- 道具は promo-video スキルのひな形（`tools/promo/record.mjs`・`stage.js`）。見た目 `promo.css` は OGP と同じ黄色の集中線のマンガ風。台本は `tools/promo/scenario.mjs`（このプロジェクトは CommonJS なので `.mjs`、`PROMO_SCENARIO=scenario.mjs` で読ませる）
+- 操縦はテストと同じ自動操縦（`tests/planner.js`・`autopilot.js`）。`autopilot.js` の1コマぶんの操縦を `__autoControl(opts, dt)` に切り出し、台本の中だけ `__game.step` の前に呼ぶ。見せない区間は `__auto` で描画なしに飛ばす
+- 音：ゲームの効果音（撮影中に記録して書き出し時に同じ関数で鳴らす）＋ `tools/promo/make-bgm.mjs` で一から合成したポップな BGM（BPM 168、外部音源なし、`bgm.wav` は生成物で git 管理外）。BGM の音量 0.048 で効果音（-29.1 LUFS）より 13.2 dB 小さい。ゲーム内の BGM・発車ベル・駅の放送（音声合成）は動画には入らない
 
 ## v2.4 の変更（2026-12-08）：BGM・発車ベル・駅の放送・扉が閉まる音
 ユーザーの指示：ゲームの最初から BGM、ラスト10秒でホームにいたら発車ベル、駅の放送「まもなく電車が発車します、駆け込み乗車はおやめください」、時間になったら扉が閉まる音を鳴らしてから電車が出発。**ロジック（`src/logic.js`）・制限時間・調整値は変えていない**（音と描画のみ `src/main.js`・`src/game.html`）。

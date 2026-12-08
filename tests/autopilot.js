@@ -22,11 +22,10 @@
   }
   // opts: { steer:'plan'|'none', crashes, gate:'good'|{failFirst}|'none', stairsRate, route, stairSteer:'plan'|'none' }
   // until: (state) => bool。maxSec 秒のゲーム内時間まで
-  window.__auto = function (opts, until, maxSec) {
-    const dt = 1 / 60; let t = 0;
+  // 1コマぶんの操縦（時間は進めない）。__auto と告知動画（tools/promo、__game.step の前に呼ぶ）で共用する
+  window.__autoControl = function (opts, dt) {
     const g = G.raw();
-    while (t < (maxSec || 120)) {
-      if (until && until(G.state(), g)) break;
+    {
       if (g.phase === 'play' && g.sub === 'run' && opts.steer === 'plan') {
         ctl.replanT -= dt;
         if (ctl.replanT <= 0) {
@@ -62,6 +61,14 @@
           if (g.route === 'stairs') stairTap(g, opts.steer === 'plan' && opts.stairSteer !== 'none' ? ctl.target : null); else G.tap();
         }
       }
+    }
+  };
+  window.__auto = function (opts, until, maxSec) {
+    const dt = 1 / 60; let t = 0;
+    const g = G.raw();
+    while (t < (maxSec || 120)) {
+      if (until && until(G.state(), g)) break;
+      window.__autoControl(opts, dt);
       G.tick(dt); t += dt;
     }
     G.draw();

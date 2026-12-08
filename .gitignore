@@ -9,3 +9,4 @@ tests/.*.log
 .env.*
 .wrangler/
 tools/ogp/.cache/
+tools/promo/bgm.wav
