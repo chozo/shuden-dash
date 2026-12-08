@@ -9,7 +9,11 @@ const ROOT = path.join(__dirname, '..');
 const SHOTS = path.join(ROOT, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 for (const f of fs.readdirSync(SHOTS)) if (f.endsWith('.png')) fs.unlinkSync(path.join(SHOTS, f));
-const URL = 'file://' + path.join(ROOT, 'index.html') + '?debug';
+// 公開用と同じ dist/shuden-dash/（index.html と favicon.svg・ogp.png が同じフォルダ）を開く。npm run build で作られる
+const URL = 'file://' + path.join(ROOT, 'dist/shuden-dash/index.html') + '?debug';
+if (!fs.existsSync(path.join(ROOT, 'dist/shuden-dash/index.html')) || fs.readFileSync(path.join(ROOT, 'dist/shuden-dash/index.html'), 'utf8') !== fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) {
+  console.error('dist/shuden-dash/index.html が無いか古い：先に npm run build'); process.exit(1);
+}
 const planner = fs.readFileSync(path.join(__dirname, 'planner.js'), 'utf8');
 const autopilot = fs.readFileSync(path.join(__dirname, 'autopilot.js'), 'utf8');
 const L = require('../src/logic.js');
@@ -236,6 +240,7 @@ const peopleAhead = (page, from, to) => page.evaluate(([a, b]) => {
   await page.evaluate(() => __autoReset());
   s = await st(page);
   check(`リトライで${CFG.timeLimit}秒から`, s.phase === 'play' && s.timeDisp === CFG.timeLimit.toFixed(1) && s.stats.collisions === 0, s);
+  check('v2.4：スタートから BGM が鳴り、発車ベル・放送はまだ', s.bgm === true && s.bell === false && s.announceT < 0 && !s.announceShown, { bgm: s.bgm, bell: s.bell });
   const B = { steer: 'plan', crashes: 1, gate: { failFirst: 2 }, route: 'escalator' };
   await auto(page, B, "s.sub === 'climb' && s.climb.jamLeft < 2.5", 90);
   await shot(page, '21_escalator_jam');
@@ -243,6 +248,9 @@ const peopleAhead = (page, from, to) => page.evaluate(([a, b]) => {
   check('エスカレーターで前の人が詰まって停止（対向者なし）', s.route === 'escalator' && s.climb.jamLeft > 0 && s.climb.c === 9 && (await page.textContent('#stairMsg')).includes('詰まって'), s);
   await auto(page, B, 's.timeLeft < 8', 40);
   check('v2.3：失敗経路（改札2回失敗・エスカレーター）は残り30秒未満で上がる→混雑モード OFF', (await st(page)).crowd === false);
+  s = await st(page);
+  check('v2.4：残り10秒以下でホーム→発車ベルが鳴り、駅の放送の字幕が出る（BGM は鳴ったまま）', s.area === 'ホーム' && s.bell === true && s.announceT >= 0 && s.announceShown && s.bgm === true
+    && (await page.textContent('#announce')).includes('駆け込み乗車は、おやめください'), { area: s.area, bell: s.bell, announceT: s.announceT, shown: s.announceShown });
   await shot(page, '22_hurry_platform');
   check('残り10秒未満でHUDが赤（hurry）', await page.evaluate(() => document.getElementById('timeBox').classList.contains('hurry')));
   await auto(page, B, "s.phase === 'depart'", 20);
@@ -250,6 +258,7 @@ const peopleAhead = (page, from, to) => page.evaluate(([a, b]) => {
   await shot(page, '23_depart_doors_closed');
   s = await st(page);
   check('ホームで時間切れ→全部の扉が閉まる', s.phase === 'depart' && s.area === 'ホーム' && s.timeDisp === '0.0' && s.doorsOpen.every(v => v === 0), { phase: s.phase, area: s.area, open: s.doorsOpen.filter(v => v > 0).length });
+  check('v2.4：扉が閉まった時点ではまだ電車は動かない／BGM・ベルは止まり字幕も消える', s.trainZ === 0 && !s.bgm && !s.bell && !s.announceShown, { trainZ: s.trainZ, bgm: s.bgm, bell: s.bell });
   await page.evaluate(() => { for (let i = 0; i < 90; i++) __game.step(1 / 60); });
   await shot(page, '24_depart_train_leaves');
   s = await st(page);
@@ -294,7 +303,10 @@ const peopleAhead = (page, from, to) => page.evaluate(([a, b]) => {
   s = await st(page);
   check('無操作：成功しない（街で時間切れ）', s.phase === 'result' && !s.result.success && s.stats.collisions >= 8, s);
   await page.click('#retryBtn');
-  await page.evaluate(T => { for (let i = 0; i < Math.round((T - 0.1) * 60); i++) __game.tick(1 / 60); for (let i = 0; i < 70; i++) __game.step(1 / 60); }, T);
+  await page.evaluate(T => { for (let i = 0; i < Math.round((T - 3) * 60); i++) __game.tick(1 / 60); __game.draw(); }, T);
+  s = await st(page);
+  check('v2.4：ホーム以外（街）では残り10秒以下でも発車ベル・放送なし（BGM は鳴っている）', s.area !== 'ホーム' && s.timeLeft < 10 && !s.bell && s.announceT < 0 && s.bgm, { area: s.area, bell: s.bell });
+  await page.evaluate(() => { for (let i = 0; i < Math.round(2.9 * 60); i++) __game.tick(1 / 60); for (let i = 0; i < 70; i++) __game.step(1 / 60); });
   await shot(page, '26_depart_town');
   check('街で時間切れ→「発車しました」表示', (await st(page)).phase === 'depart' && await page.evaluate(() => getComputedStyle(document.getElementById('departMsg')).opacity === '1'));
   await page.evaluate(() => { for (let i = 0; i < 200; i++) __game.step(1 / 60); });

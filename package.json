@@ -3,15 +3,20 @@
   "version": "0.2.3",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node tools/build.js",
-    "serve": "npx --yes http-server -p 8080 -c-1 .",
+    "serve": "npx --yes http-server -p 8081 -c-1 dist",
+    "ogp": "node tools/ogp/make-ogp.js",
     "test": "node tests/logic.test.js",
-    "test:screen": "node tests/screens.js"
+    "test:screen": "node tests/screens.js",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
     "playwright-core": "1.65.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "wrangler": "^4.171.1"
   }
 }

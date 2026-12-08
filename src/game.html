@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>終電ダッシュ、滑り込め</title>
+<meta name="description" content="発車まで97秒、電車まで1000m。酔っ払い・キャッチ・人混みをかわして、ホームの奥の終電に飛び乗る3Dミニゲーム。">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="終電ダッシュ、滑り込め">
+<meta property="og:title" content="終電ダッシュ、滑り込め">
+<meta property="og:description" content="発車まで97秒、電車まで1000m。酔っ払い・キャッチ・人混みをかわして、ホームの奥の終電に飛び乗る3Dミニゲーム。">
+<meta property="og:url" content="https://game.chozo.net/shuden-dash/">
+<meta property="og:image" content="https://game.chozo.net/shuden-dash/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="終電ダッシュ、滑り込め：夜の繁華街・駅のコンコース・終電が停まるホームを走るゲーム画面">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { --font: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-serif; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -67,6 +80,9 @@
   #stairFill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd23f, #ff3b3b); }
   #stairSub { font-size: 3.6cqw; margin-top: 1cqh; text-shadow: 0 0 1cqh #000; }
   #hint { position: absolute; left: 0; right: 0; bottom: 7cqh; text-align: center; font-size: 4.4cqw; font-weight: 800; text-shadow: 0 0.3cqh 0 #000, 0 0 1.4cqh #000; opacity: 0; }
+  #announce { position: absolute; left: 6cqw; right: 6cqw; top: 27cqh; text-align: center; font-size: 3.9cqw; font-weight: 800; line-height: 1.45; white-space: pre-line;
+    color: #fff; background: #0a2a5ccc; border: 0.4cqw solid #8fc4ff; border-radius: 1.6cqw; padding: 0.8cqh 2cqw; opacity: 0; }
+  #announce::before { content: "（駅の放送）"; display: block; font-size: 3cqw; color: #8fc4ff; }
   #departMsg { position: absolute; left: 0; right: 0; top: 38cqh; text-align: center; opacity: 0; }
   #departMsg b { display: inline-block; font-size: 9cqw; font-weight: 900; color: #fff; background: #c4161c; padding: 1.2cqh 5cqw; border-radius: 1cqw; box-shadow: 0 0.6cqh 0 #6d0b0f; }
   #departMsg div { margin-top: 1.6cqh; font-size: 4.6cqw; font-weight: 700; text-shadow: 0 0 1cqh #000; }
@@ -114,6 +130,8 @@
     <div id="forkUI"><div id="forkL">← 階段<small>速い・タップ連打</small></div><div id="forkR">エスカレーター →<small>自動・遅い・詰まるかも</small></div></div>
     <div id="gateUI"><div id="gateMsg">タップでICタッチ！</div><div id="gateBar"><div id="gateZone"></div><div id="gateMarker"></div></div></div>
     <div id="stairUI"><div id="stairMsg">タップ連打で駆け上がれ！</div><div id="stairMeter"><div id="stairFill"></div></div><div id="stairSub"></div></div>
+    <div id="announce">まもなく、電車が発車します。
+駆け込み乗車は、おやめください。</div>
     <div id="departMsg"><b>終電 発車しました</b><div>…ドアが閉まる音が聞こえた</div></div>
   </div>
   <div id="title" class="panel on">

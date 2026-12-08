@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 終電ダッシュ：夜の終電（正面）。16px でも分かるよう、窓・赤帯・ライトだけの単純な形にする -->
+  <rect width="64" height="64" rx="14" fill="#0a1238"/>
+  <circle cx="51" cy="12" r="5" fill="#ffd23f"/>
+  <circle cx="53.5" cy="10" r="4.2" fill="#0a1238"/>
+  <rect x="13" y="12" width="38" height="44" rx="9" fill="#e8ecf2"/>
+  <rect x="17" y="17" width="30" height="16" rx="3" fill="#1b2a52"/>
+  <rect x="31" y="17" width="2" height="16" fill="#e8ecf2"/>
+  <rect x="13" y="37" width="38" height="6" fill="#c4161c"/>
+  <circle cx="20.5" cy="49" r="3.4" fill="#ffd23f"/>
+  <circle cx="43.5" cy="49" r="3.4" fill="#ffd23f"/>
+  <rect x="9" y="56" width="46" height="4" rx="2" fill="#8a93a8"/>
+</svg>

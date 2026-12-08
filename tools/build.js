@@ -57,8 +57,22 @@ for (const [k, body] of [['/*__THREE__*/', threeScript], ['/*__LOGIC__*/', rd('l
 }
 // 地雷チェック：リンクタグ（a＋href）は Muse アプリのプレビューが黒画面になる／外部参照は禁止
 if (/<a\s+href\s*=/i.test(html)) { console.error('ERROR: link tag found — build aborted'); process.exit(1); }
-if (/<script[^>]+src=|<link[^>]+href=|(src|href)\s*=\s*["']https?:|url\(\s*["']?https?:|import\s*\(\s*["']https?:|@font-face/i.test(html)) {
+// 例外：同じフォルダの favicon（<link rel="icon" href="./favicon.svg">）だけは許す。OGP の絶対URLは content 属性なので対象外
+const ICON_RE = /<link rel="icon" href="\.\/favicon\.svg" type="image\/svg\+xml">/g;
+if ((html.match(ICON_RE) || []).length !== 1) { console.error('ERROR: favicon link missing'); process.exit(1); }
+if (/<script[^>]+src=|<link[^>]+href=|(src|href)\s*=\s*["']https?:|url\(\s*["']?https?:|import\s*\(\s*["']https?:|@font-face/i.test(html.replace(ICON_RE, ''))) {
   console.error('ERROR: external reference found — build aborted'); process.exit(1);
 }
 fs.writeFileSync(path.join(ROOT, 'index.html'), html);
 console.log(`built index.html (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MB, three ${threeVersion})`);
+
+// 公開用：dist/<slug>/ に index.html と public/ の中身（favicon.svg・ogp.png）を置く。毎回 dist/ を空にしてから出す
+const SLUG = 'shuden-dash';
+const DIST = path.join(ROOT, 'dist', SLUG);
+fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
+fs.mkdirSync(DIST, { recursive: true });
+fs.writeFileSync(path.join(DIST, 'index.html'), html);
+const pub = path.join(ROOT, 'public');
+for (const f of fs.readdirSync(pub)) fs.copyFileSync(path.join(pub, f), path.join(DIST, f));
+for (const f of ['favicon.svg', 'ogp.png']) if (!fs.existsSync(path.join(DIST, f))) { console.error('ERROR: public/' + f + ' missing'); process.exit(1); }
+console.log(`built dist/${SLUG}/ (index.html + ${fs.readdirSync(pub).join(', ')})`);

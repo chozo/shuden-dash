@@ -7,7 +7,7 @@
 - GitHub：chozo/shuden-dash（非公開）。2026-12-08 に v2.3 の状態で引き継ぎ push 済み（タグ `v2.3`）
 
 ## 引き継ぎメモ（2026-12-08、Mac mini 側 Claude Code へ）
-- **現在の正本はこのリポジトリ**。これ以降の開発は Mac mini 側で行う（ユーザーの指示）。Mac mini 側の配置先は `~/lab/product/07_webgame/` 配下を想定するが、通し番号は未確定（決めたらこのメモを更新すること）
+- **現在の正本はこのリポジトリ**。これ以降の開発は Mac mini 側で行う（ユーザーの指示）。Mac mini 側の配置先は `~/lab/product/07_webgame/037_shuden-dash/app`（2026-12-08 に clone）
 - 現在の版：**v2.3**（混雑モード）。ロジックテスト 58/58、画面テスト合格済み（検証の内訳は下の v2.3 の節と SPEC_v2.md 末尾）
 - **ユーザーの判断待ち（勝手に決めないこと）**：
   - v2.3 の「すり抜け減速」（追加の人の間を抜けると 3.5 m/s 減速＋「すみません、通ります…！」）は Claude Code が依頼外で追加した仕掛け。ユーザーの試遊判断待ちで、**消す可能性もある**。判断が出るまで前提にしない
@@ -37,7 +37,9 @@ npm run build        # src/ → index.html（three.js をインライン化）
 npm test             # 純ロジックのテスト（node tests/logic.test.js、約5〜10分。v2.3 で混雑モードのボット走行が増えた）
 npm run test:screen  # Playwright 画面テスト（shots/ に撮影、約7分）。PW_CHROME_PATH があればそのブラウザを使う
 node tests/measure_crowd.js  # v2.3 混雑モードの調整用の計測（v2.2 との比較・人どうしの重なり。npm test には含めない）
-npm run serve        # http://localhost:8080/
+npm run ogp          # OGP 画像 public/ogp.png を作り直す（先に npm run build。実際のゲーム画面を撮って合成）
+npm run deploy       # ビルドして Cloudflare に公開（https://game.chozo.net/shuden-dash/）
+npm run serve        # dist/ を配信 → http://localhost:8081/shuden-dash/（8080 は同じ Mac の別ゲームが使うため 8081）
 ```
 `index.html?debug` で `window.__game`（manual / step / tick / draw / advance / state / start / retry / title / touchDown / touchMove / touchUp / tap / key / drainEvents / audio）を公開。画面テストは `manual(true)` で時間を止めて進め、操作は本物と同じ関数を通す（階段のよけも `touchDown(x)` のタップ位置で行う）。`state()` は v2 で `down`（降りてくる人）、`trainDist`／`fogFar`（電車が霧の向こうか）、`doorsOpen`（全扉の開き具合）、`trainZ`（発車の移動量）を、v2.1 で `trainSpan`（描いた電車の s の範囲）・`doorS`（描いた扉の位置）・`targetDoorS`（光る扉の位置）を、v2.2 で `ladiesDoorS`（女性専用車両の扉の位置）を、v2.3 で `crowd`（混雑モード：null＝未判定／true／false）・`crowdDisp`（判定に使った残り秒数の表示）・`squeeze`（すり抜け中）を追加。
 
@@ -47,7 +49,10 @@ npm run serve        # http://localhost:8080/
 | `src/logic.js` | 純ロジック（距離・タイマー・障害物・衝突・改札・階段の降りてくる人・ES・タクシー代・v2.3 の混雑モード）。調整値は `CFG` に集約。混雑モードの人は `CROWD`（`g.obs` は `DEFS = OBSTACLES.concat(CROWD)`） |
 | `src/main.js` | Three.js 描画・入力・WebAudio 合成音・HUD・`window.__game` |
 | `src/game.html` | HTML/CSS（HUD・タイトル・結果） |
-| `tools/build.js` | 上記をインライン化して `index.html` を作る（`<a href` と外部参照があれば失敗） |
+| `tools/build.js` | 上記をインライン化して `index.html` を作る（`<a href` と外部参照があれば失敗。例外は `./favicon.svg` の link 1つだけ）。公開用に `dist/shuden-dash/`（index.html＋`public/` の中身）も毎回作り直す |
+| `public/favicon.svg` | ファビコン（夜の終電の正面。16px でも判別できる形） |
+| `public/ogp.png` | OGP 画像 1200×630（`npm run ogp` で生成。黄色の集中線のマンガ風：街・コンコース・ホームの実際のゲーム画面＋縁取りのタイトル・「97秒」「1000m」のバッジ・一言・URL。`OGP_REUSE=1` で撮影済みの場面を使い回して合成だけやり直せる） |
+| `tools/ogp/make-ogp.js` | OGP 画像の生成。`?debug` の自動操縦で3場面を撮る（時間を止めて進めるので毎回同じ絵）。撮った場面は `tools/ogp/.cache/`（git 管理外） |
 | `tests/logic.test.js` / `bots.js` / `planner.js` | ロジックのテストとボット（先読みでよける操縦。v2 で階段のよけにも対応） |
 | `tests/fixtures/logic_v1.js` | v1 のロジック（v1→v2 の前後比較テスト用。プロジェクト内のコピー） |
 | `tests/fixtures/logic_v2.js` | v2 のロジック（v2→v2.1 の前後比較テスト用。`index_v2_backup.html` から取り出したもの） |
@@ -55,6 +60,31 @@ npm run serve        # http://localhost:8080/
 | `tests/fixtures/logic_v22.js` | v2.2 のロジック（v2.2→v2.3 の前後比較テスト用。v2.3 の作業前の `src/logic.js`） |
 | `tests/measure_crowd.js` | v2.3 混雑モードの調整用の計測（npm test には含めない） |
 | `tests/screens.js` / `autopilot.js` / `pw.js` | 画面テスト |
+
+## ファビコン・OGP（2026-12-08）
+- slug はリポジトリ名と同じ `shuden-dash`
+
+## 公開（Cloudflare Workers + Static Assets）
+- 公開 URL：**https://game.chozo.net/shuden-dash/**（2026-12-08 初回デプロイ。Worker 名 `shuden-dash`、ルート `game.chozo.net/shuden-dash` と `game.chozo.net/shuden-dash/*`、workers.dev は使わない）
+- `npm run deploy`（＝ `npm run build && wrangler deploy`）。`wrangler.jsonc` の `assets.directory` は `./dist`（中身は `dist/shuden-dash/`）
+- デプロイ後の確認（2026-12-08）：`/shuden-dash/`・`favicon.svg`・`ogp.png` が 200、`/shuden-dash` は `/shuden-dash/` へ 307、公開 HTML は `dist` と同一で `og:image` 入り、公開 URL でスタート→プレイ進行・ページエラーなし、同じドメインの他ゲーム（`/shiwasu/`・`/ski-jump/`・トップ）も 200
+- 公開ページには Cloudflare 側の設定で Web Analytics のビーコン（`static.cloudflareinsights.com`）が自動で差し込まれる（ゲームのコードからの外部参照ではない）
+- `index.html` の head に `<link rel="icon" href="./favicon.svg">`・`description`・OGP（`og:*`、画像とページは絶対 URL）・`twitter:card=summary_large_image` を入れた
+- 画面テスト（`npm run test:screen`）は公開用と同じ `dist/shuden-dash/index.html` を開く（favicon の読み込みもエラー検査の対象。`dist` が古いと止まるので先に `npm run build`）
+- ルートの `index.html` を `file://` で開いたときは隣に favicon が無いのでアイコンは出ない（ゲームは動く）。ファビコンと OGP 込みで確かめるときは `npm run serve`
+
+## v2.4 の変更（2026-12-08）：BGM・発車ベル・駅の放送・扉が閉まる音
+ユーザーの指示：ゲームの最初から BGM、ラスト10秒でホームにいたら発車ベル、駅の放送「まもなく電車が発車します、駆け込み乗車はおやめください」、時間になったら扉が閉まる音を鳴らしてから電車が出発。**ロジック（`src/logic.js`）・制限時間・調整値は変えていない**（音と描画のみ `src/main.js`・`src/game.html`）。
+
+| 項目 | v2.3 | v2.4 |
+|---|---|---|
+| BGM | なし | スタートから鳴らす（オリジナル、150BPM・Am-F-G-E の4小節ループ、WebAudio 合成）。滑り込み・発車・タイトルで止める。発車ベル中は音量を下げる（0.5→0.15） |
+| 残り10秒以下（ホーム） | 残り15秒から発車メロディ（場所を問わず） | **ホームにいたら発車ベル（ジリリリ…）に切り替え**、発車まで鳴り続ける。ホーム以外は従来どおりメロディ。残り10秒を切ってからホームに上がった場合は上がった瞬間から |
+| 駅の放送 | なし | ベル開始の 0.6 秒後に1回。「まもなく、電車が発車します。駆け込み乗車は、おやめください。」をブラウザの音声合成（`speechSynthesis`、ja-JP）で読み上げ、放送中はベルを下げる（1→0.35）。字幕（駅の放送）を 5.5 秒表示（日本語の声が無い端末でも字幕は出る） |
+| 時間切れ（発車） | 笛・扉の音・走行音を同時に鳴らし、扉 0〜0.6秒で閉まる→0.9秒から動く（移動 = 4·t²） | ベル・放送を止め、笛＋扉が閉まる音（チャイム→プシューッ→0.7秒でガタン）。扉は 0.1〜0.7秒で閉まる→**1.3秒から**走行音とともに動き出す（移動 = 5·t²）。がっかり音は 2.0秒 |
+
+- `state()` に `bgm`・`bell`（鳴っているか）・`announceT`（放送を始めた時刻、-1＝まだ）・`announceShown`（字幕表示中）を追加。`audio.renderLoop(ctx, 'bgm'|'bell', i, when)` を追加
+- iOS Safari は最初の操作の中で一度喋らせないと音声合成が鳴らないため、「走る！」「もう一回走る」のクリックで無音の発話をしておく
 
 ## v2.3 の変更（2026-12-07）：混雑モード
 ユーザーの指示：階段かエスカレーターを登ったところで **30秒以上残っていたら**、ホームの人数を増やして難易度を上げる（同じ方向にゆっくり歩く3人組など）。**制限時間 97秒・コース配分・ゴール 1000m・v2.2 の障害物・調整値・女性専用車両の演出は変えていない**。詳しくは [SPEC_v2.md](SPEC_v2.md) の末尾。

@@ -667,9 +667,16 @@
       case 'mel': { const f = MEL[args[0] % MEL.length]; if (f) { tone(ctx, out, when, f, 0.22, 'triangle', 0.1); tone(ctx, out, when, f * 2, 0.12, 'sine', 0.03); } break; }
       case 'door': noise(ctx, out, when, 0.7, 0.25, 2500, 0.5); tone(ctx, out, when, 880, 0.25, 'sine', 0.1); tone(ctx, out, when + 0.3, 698, 0.35, 'sine', 0.1); break;
       case 'whistle': tone(ctx, out, when, 2600, 0.6, 'sine', 0.14, 2500); tone(ctx, out, when, 2650, 0.6, 'sine', 0.06); break;
-      case 'train': noise(ctx, out, when, 2.5, 0.35, 120, 0.6); tone(ctx, out, when, 70, 2.5, 'sawtooth', 0.06, 160); break;
+      // v2.4：扉が閉まる音（チャイム → プシューッ → ガタン）。扉の絵は 0.1〜0.7 秒で閉まる
+      case 'doorClose':
+        tone(ctx, out, when, 880, 0.25, 'sine', 0.12); tone(ctx, out, when + 0.28, 698, 0.35, 'sine', 0.12);
+        noise(ctx, out, when + 0.1, 0.65, 0.3, 3200, 0.4);
+        noise(ctx, out, when + 0.7, 0.18, 0.55, 220, 0.8); tone(ctx, out, when + 0.7, 110, 0.22, 'sine', 0.35, 45);
+        break;
+      // args[0]：鳴らし始めの遅れ（秒）。v2.4 で扉が閉まってから動き出すようにした
+      case 'train': { const w = when + (args[0] || 0); noise(ctx, out, w, 2.5, 0.35, 120, 0.6); tone(ctx, out, w, 70, 2.5, 'sawtooth', 0.06, 160); break; }
       case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(ctx, out, when + i * 0.09, f, 0.3, 'triangle', 0.14)); break;
-      case 'lose': [392, 370, 349, 262].forEach((f, i) => tone(ctx, out, when + i * 0.25, f, 0.4, 'triangle', 0.13)); break;
+      case 'lose': { const w = when + (args[0] || 0); [392, 370, 349, 262].forEach((f, i) => tone(ctx, out, w + i * 0.25, f, 0.4, 'triangle', 0.13)); break; }
       case 'go': tone(ctx, out, when, 880, 0.12, 'square', 0.1); tone(ctx, out, when + 0.14, 1320, 0.25, 'square', 0.1); break;
       case 'info': tone(ctx, out, when, 1047, 0.1, 'sine', 0.12); tone(ctx, out, when + 0.1, 1568, 0.16, 'sine', 0.12); break;
       case 'call': tone(ctx, out, when, 660, 0.12, 'triangle', 0.08, 880); tone(ctx, out, when + 0.14, 880, 0.18, 'triangle', 0.08, 700); break;   // 「お兄さ〜ん」
@@ -682,6 +689,82 @@
     if (!actx || actx.state !== 'running') return;
     try { renderSfx(actx, name, args, actx.currentTime + 0.01, master); } catch (e) { /* 音が鳴らなくてもゲームは続ける */ }
   }
+
+  // ---- v2.4：BGM（オリジナル・WebAudio 合成）。スタートから鳴らし、発車・滑り込みで止める ----
+  // 150BPM の8分音符で4小節ループ（Am - F - G - E）。先読み 0.25 秒ぶんずつ予約して鳴らす
+  const BGM_STEP = 0.2;
+  const BGM_BASS = [45, 41, 43, 40];   // 各小節のルート（MIDI）
+  const BGM_LEAD = [76, 0, 81, 0, 79, 76, 74, 76, 72, 0, 77, 0, 76, 72, 69, 72, 74, 0, 79, 0, 77, 74, 71, 74, 71, 0, 76, 0, 80, 0, 83, 0];
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  function renderBgmStep(ctx, i, when, out) {
+    const st = i % 32, beat = st % 8, root = BGM_BASS[Math.floor(st / 8)];
+    tone(ctx, out, when, mtof(root + (beat % 2 ? 12 : 0)), 0.17, 'square', 0.07);           // ベース（オクターブで刻む）
+    if (BGM_LEAD[st]) tone(ctx, out, when, mtof(BGM_LEAD[st]), 0.19, 'triangle', 0.11);   // メロディ
+    if (beat % 2 === 0) tone(ctx, out, when, 150, 0.12, 'sine', 0.22, 45);                // キック（4つ打ち）
+    else noise(ctx, out, when, 0.05, 0.08, 7000, 1.2);                                     // ハイハット（裏拍）
+  }
+  // ---- v2.4：発車ベル（ジリリリ…）。ハンマーが毎秒約22回ベルを打つ音を、打つたびに予約する ----
+  const BELL_STEP = 0.045;
+  function renderBellStrike(ctx, i, when, out) {
+    const v = i % 2 ? 0.07 : 0.1;
+    tone(ctx, out, when, 1210, 0.07, 'sine', v); tone(ctx, out, when, 3020, 0.05, 'sine', v * 0.6); tone(ctx, out, when, 4630, 0.04, 'sine', v * 0.35);
+  }
+  // 状態は actx の有無と無関係に持つ（音が出せない環境・テストでも state() で確かめられる）
+  const loopSnd = { bgm: { on: false, gain: null, next: 0, i: 0 }, bell: { on: false, gain: null, next: 0, i: 0 } };
+  const BGM_VOL = 0.5, BGM_DUCK = 0.15, BELL_VOL = 1, BELL_DUCK = 0.35;
+  function loopStart(name) {
+    const L0 = loopSnd[name]; loopStop(name, 0.01);
+    L0.on = true; L0.i = 0;
+    if (capture) sfxQueue.push({ name: name + 'Start', args: [] });
+    if (!actx) return;
+    L0.gain = actx.createGain(); L0.gain.gain.value = name === 'bgm' ? BGM_VOL : BELL_VOL; L0.gain.connect(master);
+    L0.next = actx.currentTime + 0.05;
+  }
+  function loopStop(name, fade) {
+    const L0 = loopSnd[name];
+    if (L0.on && capture) sfxQueue.push({ name: name + 'Stop', args: [] });
+    L0.on = false;
+    const gn = L0.gain; L0.gain = null;
+    if (gn && actx) { try { gn.gain.setTargetAtTime(0, actx.currentTime, fade || 0.15); setTimeout(() => gn.disconnect(), 2000); } catch (e) { /* 無視 */ } }
+  }
+  function loopVol(name, v) { const gn = loopSnd[name].gain; if (gn && actx) gn.gain.setTargetAtTime(v, actx.currentTime, 0.2); }
+  function pumpLoops() {
+    if (!actx || actx.state !== 'running') return;
+    const now = actx.currentTime, ahead = now + 0.25;
+    for (const [name, step, fn] of [['bgm', BGM_STEP, renderBgmStep], ['bell', BELL_STEP, renderBellStrike]]) {
+      const L0 = loopSnd[name];
+      if (!L0.on) continue;
+      if (!L0.gain) { L0.gain = actx.createGain(); L0.gain.gain.value = name === 'bgm' ? BGM_VOL : BELL_VOL; L0.gain.connect(master); L0.next = now + 0.05; }
+      if (L0.next < now) L0.next = now + 0.02;   // タブが裏に回っていた等で遅れたら、今から鳴らし直す
+      try { while (L0.next < ahead) { fn(actx, L0.i, L0.next, L0.gain); L0.next += step; L0.i++; } } catch (e) { L0.on = false; }
+    }
+  }
+  // ---- v2.4：駅の放送（ブラウザの音声合成 speechSynthesis。外部ファイルは使わない）。字幕も出す ----
+  const ANNOUNCE_TEXT = 'まもなく、電車が発車します。駆け込み乗車は、おやめください。';
+  let announceT = -1;   // 放送を始めた vt（-1＝まだ）
+  const synth = window.speechSynthesis || null;
+  function jaVoice() { if (!synth) return null; const vs = synth.getVoices(); return vs.find(v => /^ja(-|_|$)/i.test(v.lang)) || null; }
+  if (synth) try { synth.getVoices(); } catch (e) { /* 声の一覧の読み込みを先に始めておく */ }
+  function unlockSpeech() {   // iOS Safari はユーザー操作の中で一度 speak しないと、後から喋れない
+    if (!synth || unlockSpeech.done) return; unlockSpeech.done = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; synth.speak(u); } catch (e) { /* 無視 */ }
+  }
+  function announce() {
+    announceT = vt;
+    if (capture) { sfxQueue.push({ name: 'announce', args: [ANNOUNCE_TEXT] }); return; }
+    if (!synth || manual) return;
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(ANNOUNCE_TEXT);
+      u.lang = 'ja-JP'; const v = jaVoice(); if (v) u.voice = v;
+      u.rate = 1.1; u.pitch = 1.15; u.volume = 1;
+      u.onstart = () => loopVol('bell', BELL_DUCK);       // 放送が聞こえるようにベルを下げる
+      u.onend = u.onerror = () => loopVol('bell', BELL_VOL);
+      synth.speak(u);
+    } catch (e) { /* 喋れなくても字幕は出る */ }
+  }
+  function stopStation() { loopStop('bell', 0.05); if (synth) try { synth.cancel(); } catch (e) { /* 無視 */ } }
+  function stopAllLoops() { loopStop('bgm', 0.3); stopStation(); }
 
   // ======================= 入力 =======================
   let drag = null;
@@ -725,8 +808,8 @@
   }
   window.addEventListener('keydown', e => { if (/Arrow|Space/.test(e.code)) e.preventDefault(); ensureAudio(); key(e.code, true, e.repeat); });
   window.addEventListener('keyup', e => key(e.code, false));
-  $('startBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
-  $('retryBtn').addEventListener('click', () => { ensureAudio(); startGame(); });
+  $('startBtn').addEventListener('click', () => { ensureAudio(); unlockSpeech(); startGame(); });
+  $('retryBtn').addEventListener('click', () => { ensureAudio(); unlockSpeech(); startGame(); });
   $('titleBtn').addEventListener('click', () => toTitle());
 
   function startGame() {
@@ -739,11 +822,13 @@
     $('title').classList.remove('on'); $('result').classList.remove('on'); $('hud').classList.add('on');
     showPopup('スタート！', 'info', 1.0);
     sfx('go');
+    stopStation(); announceT = -1; announceAt = -1; lastTick = -1; melIdx = -1;
+    loopStart('bgm');   // v2.4：スタートから BGM
     flushEvents();
     draw();
   }
   function toTitle() {
-    g = L.createGame(); resultShown = false;
+    g = L.createGame(); resultShown = false; stopAllLoops(); announceT = -1; announceAt = -1;
     $('result').classList.remove('on'); $('hud').classList.remove('on'); $('title').classList.add('on');
     updateBestTitle(); draw();
   }
@@ -759,7 +844,7 @@
   const LADIES_TEXT = { 1: '女性専用車両…！', 2: '開いてるのに\n乗れない…' };
   const LADIES_RESULT = '電車には着いたのに…\n目の前は女性専用車両だった';
   function showPopup(text, cls, dur) { popup = { text, cls, t0: vt, dur: dur || 1.2 }; }
-  let lastTick = -1, melIdx = -1;
+  let lastTick = -1, melIdx = -1, announceAt = -1;
   function flushEvents() {
     for (const e of g.events) {
       events.push(e);
@@ -779,8 +864,9 @@
         case 'squeeze': if (!popup || vt - popup.t0 > popup.dur || popup.cls === 'squeeze') showPopup('すみません、\n通ります…！', 'squeeze', 0.9); break;
         case 'step': sfx('step', Math.floor(g.climb.c)); break;
         case 'ladies': sfx('sigh'); showPopup(LADIES_TEXT[e.stage] || '', 'sad', e.stage === 1 ? 1.9 : 1.7); break;   // v2.2：心情表示（進行は止めない）
-        case 'board': sfx('door'); sfx('win'); showPopup('滑り込み！', 'good', 1.6); break;
-        case 'depart': popup = null; sfx('whistle'); sfx('door'); sfx('train'); sfx('lose'); break;
+        case 'board': stopAllLoops(); sfx('door'); sfx('win'); showPopup('滑り込み！', 'good', 1.6); break;
+        // v2.4：ベルと放送を止める → 笛と扉が閉まる音 → 閉まりきってから電車が動き出す（絵は draw、1.3秒から）
+        case 'depart': popup = null; stopAllLoops(); sfx('whistle'); sfx('doorClose'); sfx('train', 1.3); sfx('lose', 2.0); break;
         case 'result': onResult(); break;
       }
     }
@@ -825,16 +911,22 @@
     if (g.phase === 'play') {
       const sec = Math.ceil(g.timeLeft);
       if (g.timeLeft <= 10 && sec !== lastTick) { lastTick = sec; sfx('tick'); }
-      if (g.timeLeft <= 15) {
+      // v2.4：残り10秒以下でホームにいたら発車ベル（以後は発車メロディの代わりに鳴り続ける）＋駅の放送
+      if (g.timeLeft <= 10 && !loopSnd.bell.on && announceT < 0 && L.areaOf(g) === 'ホーム') {
+        loopStart('bell'); loopVol('bgm', BGM_DUCK); announceAt = vt + 0.6;
+      }
+      if (announceAt >= 0 && vt >= announceAt) { announceAt = -1; announce(); }
+      if (g.timeLeft <= 15 && !loopSnd.bell.on) {
         const beat = Math.floor((15 - g.timeLeft) / 0.25);
         if (beat !== melIdx) { melIdx = beat; sfx('mel', beat); }
-      } else melIdx = -1;
+      } else if (g.timeLeft > 15) melIdx = -1;
     }
     stairRate = Math.max(0, stairRate - dt * stairRate * 1.5);
     tapPulse = Math.max(0, tapPulse - dt * 6);
     if (shakeT > 0) shakeT -= dt;
     if (g.sub !== 'gate') icCard.visible = false;
     flushEvents();
+    pumpLoops();
     if (prevLeft > 0 && g.timeLeft === 0) { /* depart 演出は draw で */ }
   }
 
@@ -1095,10 +1187,11 @@
       train.position.z = 0;
     } else if (phase === 'depart' || (phase === 'result' && !g.result.success)) {
       const t = phase === 'depart' ? g.endT : CFG.departTime;
-      const k = Math.min(1, t / 0.6);
+      // v2.4：扉は 0.1〜0.7 秒で閉まり（音の「ガタン」と同時）、1.3 秒から動き出す（v2.3：0〜0.6 秒で閉まり 0.9 秒から、係数 4）
+      const k = Math.max(0, Math.min(1, (t - 0.1) / 0.6));
       for (const d of doors) d.open = 1 - k;
-      const tm = Math.max(0, t - 0.9);
-      train.position.z = -(tm * tm * 4);
+      const tm = Math.max(0, t - 1.3);
+      train.position.z = -(tm * tm * 5);
     } else {
       for (const d of doors) d.open = 1; train.position.z = 0;
     }
@@ -1213,6 +1306,9 @@
       }
       $('stairSub').textContent = `のこり ${Math.ceil(CFG.climb.len - g.climb.c)} 段ぶん`;
     }
+    // v2.4：駅の放送の字幕（放送から 5.5 秒、プレイ中だけ）
+    const an = $('announce'), anOn = announceT >= 0 && g.phase === 'play' && vt - announceT < 5.5;
+    an.style.opacity = anOn ? 1 : 0;
     // 発車（街・駅内）
     const dm = $('departMsg');
     const showDep = g.phase === 'depart';
@@ -1251,6 +1347,7 @@
         trainSpan: (() => { const b = new THREE.Box3().setFromObject(train); return [+(-b.max.z).toFixed(2), +(-b.min.z).toFixed(2)]; })(),
         doorS: doors.map(d => d.s), targetDoorS: targetDoor ? targetDoor.s : null, ladiesDoorS: doors.filter(d => d.ladies).map(d => d.s),
         crowd: g.crowd, crowdDisp: g.crowdDisp, squeeze: g.squeeze,
+        bgm: loopSnd.bgm.on, bell: loopSnd.bell.on, announceT, announceShown: $('announce').style.opacity > 0,
         hudTime: $('time').textContent, hudDist: $('dist').textContent, hudArea: $('area').textContent,
       };
     },
@@ -1262,6 +1359,7 @@
       capture(on) { capture = !!on; },
       drain() { const q = sfxQueue; sfxQueue = []; return q; },
       render(ctx, name, args, when) { renderSfx(ctx, name, args || [], when); },
+      renderLoop(ctx, name, i, when) { (name === 'bell' ? renderBellStrike : renderBgmStep)(ctx, i, when, ctx.destination); },   // v2.4
     },
   };
   if (DEBUG) { window.__game.logic = L; window.__game.raw = () => g; }
